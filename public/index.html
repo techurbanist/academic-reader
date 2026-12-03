@@ -229,6 +229,13 @@ body.tts-on #reader{padding-bottom:50vh}
 #tts .ib.play{background:var(--c-move);color:var(--surface)}
 .blk.reading{background:color-mix(in srgb,var(--c-move) 7%,transparent);border-radius:4px;box-shadow:-6px 0 0 color-mix(in srgb,var(--c-move) 7%,transparent),6px 0 0 color-mix(in srgb,var(--c-move) 7%,transparent)}
 ::highlight(tts){background-color:color-mix(in srgb,var(--c-move) 24%,transparent)}
+#editor{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;background:var(--bg);height:100dvh;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+#editor>header{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--rule)}
+#editor>header h2{flex:1;min-width:0;margin:0 6px;font:600 17px/1.2 var(--ui)}
+#editor>header .btn{padding:8px 18px}
+#editor .ed-text{flex:1;min-height:0;width:100%;max-width:calc(var(--measure) + 2*var(--pad));margin:0 auto;display:block;padding:14px var(--pad) 40vh;border:0;outline:0;resize:none;background:var(--bg);color:var(--ink);font:max(16px, calc(var(--fs) - 2px))/1.55 var(--read-font);overflow-wrap:break-word;tab-size:4}
+#editor .ed-status{padding:6px 14px 8px;font-size:13px;color:var(--muted);border-top:1px solid var(--rule);text-align:center}
+html.editing body{overflow:hidden}
 #screen{position:fixed;inset:0;z-index:34;background:var(--bg);display:none;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 #screen.open{display:flex}
 #screen>header{display:flex;align-items:center;gap:4px;padding:6px 8px;border-bottom:1px solid var(--rule)}
@@ -406,7 +413,7 @@ function wrapRange(root, start, end, make){
 // (a local copy) count as empty: Dropbox and Google Drive sync are then offered as "not set up here".
 const CONFIG = (()=>{ const v=x=>/^__.*__$/.test(x)?'':x;
   return { publicUrl: v('__PUBLIC_URL__') || 'https://academic-reader.initialloop.com', dropboxAppKey: v('__DROPBOX_APP_KEY__'), googleClientId: v('__GOOGLE_CLIENT_ID__') }; })();
-const APP_VERSION = '2026-10-01.4';
+const APP_VERSION = '2026-12-03.1';
 const APP_BUILD = '__BUILD_TIME__';   // replaced with the UTC build time by build.sh
 const buildLabel = b => /^__/.test(b) ? 'local copy' : `${b.replace('T',' ').replace(/Z$/,'')} UTC`;
 const Log = {
@@ -1240,7 +1247,7 @@ function welcome(inDialog){
     h('ol',{class:'steps'},
       h('li',{},h('b',{},'Open it. '),'A PDF, an arXiv link, a Markdown file or pasted text.',
         h('div',{class:'row',style:'margin:8px 0 4px'}, h('button',{class:'btn',onclick:go(()=>pickFile('.pdf,application/pdf',importPdf))},'PDF'), h('button',{class:'btn',onclick:go(arxivDialog)},'arXiv link'),
-          h('button',{class:'btn',onclick:go(()=>pickFile('.md,.markdown,.txt,.json',importText))},'Markdown'), h('button',{class:'btn',onclick:go(pasteDialog)},'Paste text'))),
+          h('button',{class:'btn',onclick:go(openMarkdown)},'Markdown'), h('button',{class:'btn',onclick:go(pasteDialog)},'Paste text'))),
       h('li',{},h('b',{},'Turn a PDF into text. '),'The app rebuilds the text from the page layout, and Claude can tidy it: headings, page clutter, and words and lines the PDF broke. This costs a few cents.'),
       h('li',{},h('b',{},'Build the guide. '),'When the text opens, a box at the top shows what its guide will cost. You can read while it builds, and pause it.')),
     h('p',{class:'small'},'Steps 2 and 3 use Claude through your own Anthropic API key. The app asks for the key the first time it needs it; setting one up takes about two minutes. ', link(Vault.has()?'Your Claude key':'Set it up now', ()=>openKeySetup()),'.'),
@@ -1466,7 +1473,7 @@ async function openLibrary(){
     if (open) for (const d of r.docs) list.append(row(d, true));
   }
   showDlg([h('h2',{},h('span',{},'Library'),closeX()),
-    h('div',{class:'row'}, h('button',{class:'btn primary',onclick:()=>{ closeDlg(); pickFile('.md,.markdown,.txt,.json',importText); }},'Open Markdown'), h('button',{class:'btn',onclick:()=>{ closeDlg(); pickFile('.pdf,application/pdf',importPdf); }},'Open a PDF'), h('button',{class:'btn',onclick:()=>{ closeDlg(); arxivDialog(); }},'From arXiv'), h('button',{class:'btn',onclick:pasteDialog},'Paste text')),
+    h('div',{class:'row'}, h('button',{class:'btn primary',onclick:()=>{ closeDlg(); openMarkdown(); }},'Open Markdown'), h('button',{class:'btn',onclick:()=>{ closeDlg(); pickFile('.pdf,application/pdf',importPdf); }},'Open a PDF'), h('button',{class:'btn',onclick:()=>{ closeDlg(); arxivDialog(); }},'From arXiv'), h('button',{class:'btn',onclick:pasteDialog},'Paste text')),
     recs.length?h('h3',{},'Your texts'):h('p',{class:'muted',style:'margin-top:16px'},'Nothing here yet. ',h('a',{href:'#',onclick:e=>{ e.preventDefault(); closeDlg(); openSample(); }},'Try the sample paper'),'.'), list,
     pages>1?h('div',{class:'pager'}, h('button',{class:'btn',disabled:LIB.page===0,onclick:()=>{ LIB.page--; openLibrary(); }},'Newer'), h('span',{},`Page ${LIB.page+1} of ${pages}`), h('button',{class:'btn',disabled:LIB.page>=pages-1,onclick:()=>{ LIB.page++; openLibrary(); }},'Older')):null]);
 }
@@ -1497,6 +1504,7 @@ async function openMore(){
     doc&&q.left&&!RUNNING?act(`Resume the guide (${q.left} of ${q.total} parts left${q.failed?`, ${q.failed} failed`:''})`, resumeGuide, true):null,
     doc?act(hasGuide()?'Rebuild the guide from scratch':'Build the guide', generateGuide, !hasGuide()&&!due):null,
     doc?act('Flashcards for this text', ()=>{ Screen.stack=[]; openDeck(doc.id); }):null,
+    doc?act('Edit the text', openEditor):null,
     doc?act('About this text…', openInfo):null,
     doc?act('Load a new version of this text…', ()=>pickFile('.md,.markdown,.txt',loadNewVersion)):null,
     doc?act('Import a guide file…', ()=>pickFile('.json',async f=>importJson(await f.text()))):null,
@@ -1903,9 +1911,9 @@ async function resumeGuide(){
 /* ============ new version: local diff, then targeted update ============ */
 function shingles(s){ const w=s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]; const set=new Set(); for (let i=0;i<w.length-1;i++) set.add(w[i]+' '+w[i+1]); if (w.length===1) set.add(w[0]); return set; }
 function similarity(a,b){ const A=shingles(a),B=shingles(b); if (!A.size||!B.size) return 0; let n=0; for (const x of A) if (B.has(x)) n++; return 2*n/(A.size+B.size); }
-async function loadNewVersion(file){
-  const newMd=await file.text(); const oldMd=currentMd();
-  const oldBlocks=renderMd(oldMd, h('div')), newBlocks=renderMd(newMd, h('div'));
+// Compare a new text with the current one by block id, pairing changed paragraphs by word-pair similarity.
+function diffVersion(newMd){
+  const oldBlocks=renderMd(currentMd(), h('div')), newBlocks=renderMd(newMd, h('div'));
   const oldIds=new Set(oldBlocks.map(b=>b.bid)), newIds=new Set(newBlocks.map(b=>b.bid));
   const removed=oldBlocks.filter(b=>!newIds.has(b.bid)), added=newBlocks.filter(b=>!oldIds.has(b.bid));
   const remap=new Map(), used=new Set(), modified=[], fresh=[];
@@ -1913,33 +1921,133 @@ async function loadNewVersion(file){
     let best=null, bs=0; for (const ob of removed){ if (used.has(ob.bid)) continue; const sc=similarity(ob.text, nb.text); if (sc>bs){ bs=sc; best=ob; } }
     if (best && bs>=0.45){ used.add(best.bid); remap.set(best.bid, nb.bid); modified.push(nb); } else fresh.push(nb);
   }
-  const gone = removed.filter(b=>!remap.has(b.bid));
-  const pk=pack();
-  const summary = `${modified.length} paragraph${modified.length===1?'':'s'} changed, ${fresh.length} new, ${gone.length} removed. ${newBlocks.length-added.length} unchanged paragraphs keep their notes.`;
-  const apply = async (update) => {
-    closeDlg();
-    DOC.versions.push({md:newMd, at:Date.now(), name:file.name}); DOC.title=titleFromMd(newMd, DOC.title);
-    if (pk){
-      const R = id => remap.get(id) || (newIds.has(id)?id:null);
-      const moves={}; for (const [id,m] of Object.entries(pk.moves)){ const n=R(id); if (n && (!update || !remap.has(id))) moves[n]=m; } pk.moves=moves;
-      pk.outline=pk.outline.map(o=>({...o,bid:R(o.bid)})).filter(o=>o.bid);
-      pk.arguments.forEach(a=>{ a.bid=R(a.bid); (a.premises||[]).forEach(q=>q.bid=R(q.bid)); });
-      pk.references.forEach(r=>r.anchors=(r.anchors||[]).map(a=>({...a,bid:R(a.bid)})).filter(a=>a.bid));
-      pk.notes.forEach(n=>{ const nb=R(n.bid); if (nb) n.bid=nb; });
-      pk.docHash=fnv(newMd);
-    }
-    await saveDoc(); renderDoc(true);
-    if (update && pk && !pk.stub){
-      const changed=[...modified,...fresh];
-      const targets=changed.map(b=>BY.get(b.bid)).filter(b=>b&&!b.bib);
-      pk.jobs = planJobs(targets, {full:false, people:pk.people.map(x=>x.name), knownTerms:pk.terms.map(t=>t.term)});
-      await saveDoc(); await runQueue(pk);
-    }
-  };
+  return {newMd, newIds, remap, modified, fresh, gone:removed.filter(b=>!remap.has(b.bid)), unchanged:newBlocks.length-added.length};
+}
+// Add the new text as the latest version. Guide notes, outline entries, arguments, citation anchors and questions on a
+// changed paragraph move to its new id; with `update`, changed and new paragraphs are re-annotated instead.
+async function commitVersion(df, name, update){
+  const {newMd, newIds, remap, modified, fresh}=df, pk=pack();
+  DOC.versions.push({md:newMd, at:Date.now(), name}); DOC.title=titleFromMd(newMd, DOC.title);
+  if (pk){
+    const R = id => remap.get(id) || (newIds.has(id)?id:null);
+    const moves={}; for (const [id,m] of Object.entries(pk.moves)){ const n=R(id); if (n && (!update || !remap.has(id))) moves[n]=m; } pk.moves=moves;
+    pk.outline=pk.outline.map(o=>({...o,bid:R(o.bid)})).filter(o=>o.bid);
+    pk.arguments.forEach(a=>{ a.bid=R(a.bid); (a.premises||[]).forEach(q=>q.bid=R(q.bid)); });
+    pk.references.forEach(r=>r.anchors=(r.anchors||[]).map(a=>({...a,bid:R(a.bid)})).filter(a=>a.bid));
+    pk.notes.forEach(n=>{ const nb=R(n.bid); if (nb) n.bid=nb; });
+    pk.docHash=fnv(newMd);
+  }
+  await saveDoc(); renderDoc(true);
+  if (update && pk && !pk.stub){
+    const changed=[...modified,...fresh];
+    const targets=changed.map(b=>BY.get(b.bid)).filter(b=>b&&!b.bib);
+    pk.jobs = planJobs(targets, {full:false, people:pk.people.map(x=>x.name), knownTerms:pk.terms.map(t=>t.term)});
+    await saveDoc(); await runQueue(pk);
+  }
+}
+async function loadNewVersion(file){
+  const df=diffVersion(await file.text()), {modified, fresh, gone}=df;
+  const summary = `${modified.length} paragraph${modified.length===1?'':'s'} changed, ${fresh.length} new, ${gone.length} removed. ${df.unchanged} unchanged paragraphs keep their notes.`;
+  const apply = update => { closeDlg(); return commitVersion(df, file.name, update); };
   showDlg([h('h2',{},h('span',{},'New version'),closeX()), h('p',{},summary),
     hasGuide()?h('p',{class:'muted small'},'Updating re-annotates only the changed and new paragraphs (notes, terms and the works they cite) and looks for new people. Your questions stay attached where their passage survives.'):null,
     h('div',{class:'row'}, hasGuide()?h('button',{class:'btn primary',onclick:()=>apply(true)},'Load and update the guide'):null, h('button',{class:'btn'+(hasGuide()?'':' primary'),onclick:()=>apply(false)}, hasGuide()?'Load without updating':'Load it'))]);
 }
+
+/* ============ editing a text, and saving it back to its file ============ */
+// A Markdown file opened with the File System Access API (Chrome and Edge on desktop and Android) keeps its handle
+// here, keyed by document id, so an edit can be written back to the same file. Handles stay on this device: they are
+// not synced, backed up or exported. Browsers without the API (Safari, Firefox) save a copy instead.
+const FileLinks = (()=>{
+  const fdb = (mode, fn) => new Promise((res,rej)=>{ const r=indexedDB.open('gloss-files',1); r.onupgradeneeded=()=>r.result.createObjectStore('h');
+    r.onerror=()=>rej(r.error); r.onsuccess=()=>{ const t=r.result.transaction('h',mode); const q=fn(t.objectStore('h')); t.oncomplete=()=>{ r.result.close(); res(q&&q.result); }; t.onerror=()=>rej(t.error); }; });
+  return {
+    can: () => !STATIC && typeof window.showOpenFilePicker==='function',
+    get: async id => { try{ return await fdb('readonly', s=>s.get(id)) || null; }catch{ return null; } },
+    set: async (id, fh) => { try{ await fdb('readwrite', s=>s.put(fh, id)); }catch(e){ Log.add('warn','files','Could not remember the file',String(e)); } },
+    drop: async id => { try{ await fdb('readwrite', s=>s.delete(id)); }catch{} },
+  };
+})();
+async function openMarkdown(){
+  if (!FileLinks.can()) return pickFile('.md,.markdown,.txt,.json', importText);
+  let fh; try{ [fh]=await window.showOpenFilePicker({id:'markdown'}); }catch(e){ if (e.name!=='AbortError'){ Log.add('warn','files','File picker failed',String(e&&e.message||e)); toast('Could not open the file picker: '+(e.message||e), 8000, true); } return; }
+  const f=await fh.getFile();
+  if (/\.pdf$/i.test(f.name) || f.type==='application/pdf') return importPdf(f);
+  const before=DOC; await importText(f);
+  if (DOC && DOC!==before && !/\.json$/i.test(f.name)) await FileLinks.set(DOC.id, fh);
+}
+// The name to save under: the linked file's, else the name it was opened or last saved with, else the title.
+function mdFileName(d, fh){
+  if (fh) return fh.name;
+  for (const v of [...d.versions].reverse()){ const n=(v.name||'').trim(); if (n && !/^(PDF|Pasted text)$/.test(n)) return n.replace(/\.(md|markdown|txt)$/i,'')+'.md'; }
+  return (slug(d.title)||'text')+'.md';
+}
+async function writeLinked(fh, text){
+  const opts={mode:'readwrite'};
+  if (fh.queryPermission && await fh.queryPermission(opts)!=='granted' && await fh.requestPermission(opts)!=='granted') throw new Error('Permission to change the file was not given.');
+  const w=await fh.createWritable(); await w.write(text); await w.close();
+}
+const ED={open:false, base:'', dirty:false};
+function editorPlace(ta, md){
+  // Put the cursor at the start of the paragraph being read, and scroll the box so it is near the top.
+  const b=DOC.posBid && BY.get(DOC.posBid); if (!b) return;
+  const words=(b.text.match(/[\p{L}\p{N}]+/gu)||[]).slice(0,8); if (!words.length) return;
+  const m=new RegExp(words.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('[^\\p{L}\\p{N}]+'),'u').exec(md); if (!m) return;
+  const at=md.lastIndexOf('\n', m.index)+1;
+  ta.setSelectionRange(at, at);
+  const cs=getComputedStyle(ta), mirror=h('div',{'aria-hidden':'true'});
+  for (const k of ['fontFamily','fontSize','lineHeight','letterSpacing','paddingLeft','paddingRight','paddingTop','borderLeftWidth','borderRightWidth','boxSizing','overflowWrap','wordBreak']) mirror.style[k]=cs[k];
+  Object.assign(mirror.style, {position:'absolute', visibility:'hidden', left:'-9999px', top:'0', whiteSpace:'pre-wrap', width:ta.clientWidth+'px'});
+  mirror.textContent=md.slice(0, at)+'​'; document.body.append(mirror);
+  ta.scrollTop=Math.max(0, mirror.scrollHeight-parseFloat(cs.lineHeight||'24')*2); mirror.remove();
+}
+async function openEditor(){
+  if (!DOC || DOC.convert || STATIC) return;
+  const md=currentMd(), fh=await FileLinks.get(DOC.id);
+  ED.open=true; ED.base=md; ED.dirty=false;
+  const status=h('div',{class:'ed-status',role:'status'}), ta=h('textarea',{class:'ed-text',spellcheck:'true',autocapitalize:'sentences','aria-label':'Markdown text'});
+  ta.value=md;
+  const saveBtn=h('button',{class:'btn primary',disabled:true,onclick:()=>saveEdit(ta, status, saveBtn)},'Save');
+  const setStatus=()=>{ ED.dirty=ta.value!==ED.base; saveBtn.disabled=!ED.dirty;
+    status.textContent = ED.dirty ? 'Unsaved changes' : fh||ED.fh ? `Saves to ${(ED.fh||fh).name} on this device` : 'Saving keeps it in your library and offers a copy of the file'; };
+  ED.fh=fh; ta.addEventListener('input', setStatus);
+  const close=()=>{ if (ED.dirty && !confirm('Discard your changes?')) return; ED.open=false; ED.dirty=false; $('#editor').remove(); document.documentElement.classList.remove('editing'); };
+  const ed=h('section',{id:'editor','aria-modal':'true','aria-label':'Edit the text'},
+    h('header',{}, h('button',{class:'ib','aria-label':'Close the editor',onclick:close}, h('span',{html:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'})),
+      h('h2',{},'Edit text'), saveBtn),
+    ta, status);
+  ed.addEventListener('keydown', e=>{ if ((e.ctrlKey||e.metaKey) && e.key==='s'){ e.preventDefault(); if (!saveBtn.disabled) saveBtn.click(); } if (e.key==='Escape'){ e.preventDefault(); close(); } });
+  document.body.append(ed); document.documentElement.classList.add('editing'); setStatus();
+  editorPlace(ta, md);
+}
+async function saveEdit(ta, status, btn){
+  const text=ta.value, d=DOC; if (!d) return;
+  btn.disabled=true; status.textContent='Saving…';
+  // Write the file first, while the tap still counts as the go-ahead the browser asks for before changing a file.
+  let fileMsg='';
+  if (ED.fh){ try{ await writeLinked(ED.fh, text); fileMsg=`Saved to ${ED.fh.name}.`; }
+    catch(e){ Log.add('warn','files','Could not write the file', String(e&&e.message||e)); fileMsg=''; ED.fh=null; await FileLinks.drop(d.id); toast(`Could not save to the file (${e.message||e}). Choose where to save a copy.`, 8000, true); } }
+  if (text!==currentMd()) await commitVersion(diffVersion(text), mdFileName(d, ED.fh), false);
+  ED.base=text; ED.dirty=false;
+  if (fileMsg){ status.textContent=fileMsg+' Also kept in your library.'; toast(fileMsg); return; }
+  status.textContent='Kept in your library. Not yet saved to a file.';
+  saveCopyDialog(d, text, status);
+}
+function saveCopyDialog(d, text, status){
+  const name=mdFileName(d, null), file=()=>new File([text], name, {type:'text/markdown'});
+  const canShare = (()=>{ try{ return !!(navigator.canShare && navigator.canShare({files:[file()]})); }catch{ return false; } })();
+  const done=msg=>{ closeDlg(); status.textContent=msg; toast(msg); };
+  showDlg([h('h2',{},h('span',{},'Save the file'),closeX()),
+    h('p',{},'The edit is saved in your library. To update the Markdown file on this device as well, save a copy of it here and replace the old file.'),
+    h('div',{style:'display:grid;gap:8px'},
+      typeof window.showSaveFilePicker==='function' ? h('button',{class:'btn primary',onclick:async()=>{
+        try{ const fh=await window.showSaveFilePicker({suggestedName:name, id:'markdown'}); await writeLinked(fh, text); await FileLinks.set(d.id, fh); ED.fh=fh; done(`Saved to ${fh.name}. Later saves go straight to this file.`); }
+        catch(e){ if (e.name!=='AbortError') toast('Could not save the file: '+(e.message||e), 8000, true); } }},'Save to a file…') : null,
+      h('button',{class:'btn'+(typeof window.showSaveFilePicker==='function'?'':' primary'),onclick:()=>{ download(name, text, 'text/markdown'); done(`Downloaded ${name}.`); }},`Download ${name}`),
+      canShare ? h('button',{class:'btn',onclick:async()=>{ try{ await navigator.share({files:[file()]}); closeDlg(); }catch(e){ if (e.name!=='AbortError') toast('Could not share the file: '+(e.message||e), 8000, true); } }},'Share or save to Files…') : null),
+    canShare ? h('p',{class:'muted small'},'Sharing opens your phone’s share sheet; choose Save to Files (or your files app) to keep it on the device.') : null]);
+}
+addEventListener('beforeunload', e=>{ if (ED.open && ED.dirty){ e.preventDefault(); e.returnValue=''; } });
 
 /* ============ PDF layout extraction ============ */
 /* Layout-aware text extraction from pdf.js pages.
