@@ -10,6 +10,7 @@ Academic Reader explains a paper while you read it: what each paragraph is doing
 - **Listen.** Read-aloud with your device's voices, sentence by sentence, skipping citations.
 - **Remember.** Flashcards with spaced repetition (the scheduling Anki uses), made from the guide, from your questions or by hand, and exportable to Anki.
 - **Open anything.** PDFs (including books, split into chapters), arXiv links, Markdown or pasted text.
+- **Edit.** Make small changes to a text (⋮ → Edit the text) and save them back to the Markdown file on your device. In Chrome and Edge, on Android or a computer, Save writes to the file you opened; in other browsers it saves a copy you can download or put in Files.
 - **Share.** Turn a paper and its guide into a single web page anyone can read, with no key and nothing to install.
 - **Sync.** Keep your library the same on every device, through your own Dropbox or Google Drive.
 

@@ -16,6 +16,7 @@ Core features:
 - **PDF import.** Imports from the page layout, and can split a book into chapters.
 - **Sync.** Across devices, through the reader's own Dropbox or Google Drive.
 - **Web page for readers.** Exports a paper and its guide as one read-only HTML page.
+- **Editing.** Minor edits to a text, saved back to the Markdown file on the device.
 
 Live at `https://academic-reader.initialloop.com`, served by the Cloudflare Worker `academic-reader` (static assets only, config in `wrangler.jsonc`; also at `academic-reader.initialloop.workers.dev`). `.github/workflows/deploy.yml` runs `build.sh` and `wrangler deploy` on every push to `main`, using secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` and variables `DROPBOX_APP_KEY` and `GOOGLE_CLIENT_ID` from the GitHub environment `production`. The `initialloop.com` zone is on Cloudflare; the domain is attached to the Worker as a Workers custom domain. The app moved from Netlify (project `academic-reader`); `netlify.toml` stays for people who deploy their own copy there. Sync through the site's own server (a Netlify function) was removed; devices that used it fall back to no sync. Keep the address `academic-reader.initialloop.com`: readers' libraries, keys and sync tokens live in browser storage tied to it. The app is published under the **Initial Loop** brand; contact `support@initialloop.com`. The privacy policy is `public/privacy.html`, served at `/privacy` and linked from the Dropbox and Google app registrations: keep it accurate when data handling changes.
 
@@ -79,6 +80,7 @@ Plain DOM. The helper `h(tag, attrs, ...kids)` builds elements, `$` and `$$` are
 - **Flashcards (`SRS`, `Cards`, `Screen`, `openDecks`, `openDeck`, `startStudy`, `editCard`, `cardsWithClaude`, `cardFromSelection`).** Details below.
 - **Library (`libraryRecords`, `inferGroups`, `openLibrary`).** 5 records per page, most recent first. Multi-section PDF imports are one expandable group record.
 - **Web page for readers (`exportStatic`, `staticHtml`, `STATIC`).** Details below.
+- **Editing (`openEditor`, `saveEdit`, `FileLinks`, `openMarkdown`).** ⋮ → Edit the text opens a full-screen Markdown box (`#editor`) at the paragraph being read. Save adds the text as a new version through `diffVersion` and `commitVersion` (the same path as Load a new version, without re-annotating: guide notes and questions on an edited paragraph move to its new id). Where the File System Access API exists (Chrome and Edge, desktop and Android), Open Markdown uses `showOpenFilePicker` and keeps the file handle in its own IndexedDB database `gloss-files`, keyed by doc id and never synced, so Save writes the same file (the write happens first, while the tap still counts as user activation for `requestPermission`). Elsewhere, or for texts opened another way, Save then offers Save to a file… (`showSaveFilePicker`, which links the file for later saves), a download, or the share sheet (iOS: Save to Files). Nothing is sent anywhere.
 - **Menu (`openMore`)** holds every action. Tapping the title opens `openInfo()` ("About this text": stats, field, rename).
 
 ### Data model
